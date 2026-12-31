@@ -1,6 +1,7 @@
 ---
-  - name: restart mysql
-    service: name=mysql state=restarted
-    become: yes
-    when: docker_test is not defined
-
+# handlers file for sa-mysql-percona
+- name: Restart mysql
+  ansible.builtin.service:
+    name: "{{ mysql_service_name }}"
+    state: restarted
+  become: true

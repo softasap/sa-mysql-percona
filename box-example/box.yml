@@ -1,18 +1,34 @@
 ---
-- hosts: www
+- name: Provision a percona mysql server on a standalone box
+  hosts: www
+  gather_facts: false
 
   vars:
-    - root_dir: ..
-
+    - root_dir: "{{ playbook_dir }}"
+    - shared_dir: "{{ playbook_dir }}/../shared"
 
   pre_tasks:
     - debug: msg="Pre tasks section"
 
+    - name: ANSIBLE PYTHON | install python fallback if needed
+      ansible.builtin.raw: test -e /usr/bin/python3 || (apt -qqy update && apt install -qy python3-minimal)
+      become: true
+
+    - name: UNPRIVILEGED USERS | Get acl dependency (ansible unprivileged user operations magic)
+      ansible.builtin.apt:
+        pkg: acl
+      become: true
+
+    - name: gather facts
+      ansible.builtin.setup:
+
   roles:
-     - {
-         role: "sa-mysql-percona"
-       }
-
-
-  tasks:
-    - debug: msg="Tasks section"
+    - role: "sa-mysql-percona"
+      percona_release: "8.4"
+      mysql_databases:
+        - name: app
+      mysql_users:
+        - name: app_user
+          host: "%"
+          password: "App1!pass"
+          priv: "app.*:ALL"
