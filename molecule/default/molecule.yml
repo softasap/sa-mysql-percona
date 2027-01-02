@@ -1,109 +1,99 @@
 ---
-dependency:
-  name: galaxy
-#  requirements_file: tests/requirements.yml
-
-scenario:
-  name: default
-
-lint:
-  enabled: false  
-
-molecule:
-  raw_ssh_args:
-    - -o StrictHostKeyChecking=false
-    - -o UserKnownHostsFile=/dev/null
-
+# libvirt (KVM/QEMU) acceptance matrix: supported-platform x percona series.
+# Percona publishes PS 8.4 LTS + 9.7 LTS packages for ubuntu jammy/noble,
+# debian bookworm/trixie and EL 8/9 (probed live 2026-12-29) - alpine is
+# NOT supported upstream (no musl builds; 0 percona packages in the alpine
+# repositories), hence no alpine319 platform.
+#
+# 6 VMs - run with RuntimeMaxSec=3600s.
+# Run: MOLECULE_TEST_ROLE=sa-mysql-percona poetry run molecule test -s default
+role_name_check: 1
 driver:
   name: vagrant
   provider:
-    name: virtualbox
-
-ansible:
-  lint:
-    name: ansible-lint
-  # group_vars:
-  #   some-hosts:
-  #     # This should allow docker-in-docker to work
-  #     docker_storage_driver: vfs
-
-  # host_vars:
-  #   someinstance:
-  #     docker_use_ipv4_nic_mtu: True
-  #     # Latest version 17.12.1.ce-1.el7.centos has a bug that prevents
-  #     # testing on travis: https://github.com/docker/for-linux/issues/219
-  #     docker_version: 17.09.1.ce-1.el7.centos
-  #   someinstance-inactive:
-  #     docker_systemd_setup: False
-
-  # config_file: /path/to/your/ansible.cfg
-  # playbook: /path/to/some/other_playbook.yml
-  # host_key_checking: False
-  # raw_ssh_args:
-  #   - -o UserKnownHostsFile=/dev/null
-  #   - -o IdentitiesOnly=yes
-  #   - -o ControlMaster=auto
-  #   - -o ControlPersist=60s
-  # raw_env_vars:
-  #   ANSIBLE_ACTION_PLUGINS: ../plugins
-  # ansiblecfg_defaults:
-  #   retry_files_enabled: False
-  # ansiblecfg_ssh_connection:
-  #   pipelining: True  
-  
-vagrant:
-  platforms:
-  # - name: trusty
-  #   box: ubuntu/trusty64
-  #   # interfaces:
-  #   #   - network_name: public_network
-  #   #     type: dhcp
-  #   #     auto_config: true    
-  # - name: xenial
-  #   box: ubuntu/xenial64
-   - name: bionic
-     box: ubuntu/bionic64
-    # interfaces:
-    #   - network_name: public_network
-    #     type: dhcp
-    #     auto_config: true
-    # provider_raw_config_args:
-    # - "customize [ 'modifyvm', :id, '--uartmode1', 'disconnected' ]"    
-  # - name: centos6
-  #   box: centos/6    
-  #- name: centos7
-  #  box: centos/7
-  # - name: fedora28
-  #   box: generic/fedora28
-  # - name: alpine
-  #   box: generic/alpine28
-  providers:
-    - name: virtualbox
-      type: virtualbox
-      options:
-        memory: 1024
-        cpus: 2
-  instances:
-    - name: someinstance
-    - name: someinstance2
-
-# docker:
-#   containers:
-#   - name: someinstance
-#     image: softasap/someimage
-#     image_version: latest
-#     privileged: True
-#     ansible_groups:
-#     - some-hosts
-#   - name: someinstance-inactive
-#     image: softasap/someimage
-#     image_version: 7
-#     ansible_groups:
-#     - some-hosts
-
+    name: libvirt
+  provision: false
+  cachier: machine
+  parallel: false
+  default_box: 'cloud-image/ubuntu-24.04'
+platforms:
+  - name: ubuntu2404-84
+    box: cloud-image/ubuntu-24.04
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+  - name: ubuntu2404-97
+    box: cloud-image/ubuntu-24.04
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+  - name: debian13-84
+    box: debian/trixie64
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+  - name: debian13-97
+    box: debian/trixie64
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+  - name: rocky9-84
+    box: generic/rocky9
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+  - name: rocky9-97
+    box: generic/rocky9
+    memory: 2048
+    cpus: 2
+    interfaces:
+      - network_name: private_network
+        type: dhcp
+        auto_config: true
+provisioner:
+  name: ansible
+  log: true
+  inventory:
+    host_vars:
+      ubuntu2404-84:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "8.4"
+      ubuntu2404-97:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "9.7"
+      debian13-84:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "8.4"
+      debian13-97:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "9.7"
+      rocky9-84:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "8.4"
+      rocky9-97:
+        role_under_test: ${MOLECULE_TEST_ROLE:-role_under_test}
+        mysql_expected_series: "9.7"
+  config_options:
+    defaults:
+      allow_world_readable_tmpfiles: true
+      callback_whitelist: profile_roles,profile_tasks,timer
+      ansible_python_interpreter: /usr/bin/python3
 verifier:
-  name: testinfra
-  env:
-    PYTHONWARNINGS: "ignore:.*U.*mode is deprecated:DeprecationWarning"  
-  lint:
-    name: flake8  
+  name: ansible
+scenario:
+  name: default

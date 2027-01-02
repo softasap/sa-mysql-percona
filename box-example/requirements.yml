@@ -1,0 +1,4 @@
+roles:
+  - name: softasap.sa-mysql-percona
+    src: https://github.com/softasap/sa-mysql-percona.git
+    version: master

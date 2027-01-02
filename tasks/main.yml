@@ -1,11 +1,20 @@
 ---
-  - include_tasks: tasks_mysql_percona.yml
+# tasks file for sa-mysql-percona
+# Flow: install percona server -> harden -> cnf patches -> app dbs/users
+# -> console helper.
 
-  - include_tasks: tasks_mysql_harden.yml
-    when: option_harden_mysql
+- name: Install Percona Server for MySQL
+  ansible.builtin.include_tasks: tasks_mysql_percona.yml
 
-  - include_tasks: tasks_mysql_cfg_patch.yml
+- name: Harden the installation
+  ansible.builtin.include_tasks: tasks_mysql_harden.yml
+  when: option_harden_mysql | bool
 
-  - include_tasks: tasks_dbs_configure.yml
+- name: Apply legacy my.cnf property patches
+  ansible.builtin.include_tasks: tasks_mysql_cfg_patch.yml
 
-  - include_tasks: tasks_console_helper.yml
+- name: Manage databases and users
+  ansible.builtin.include_tasks: tasks_dbs_configure.yml
+
+- name: Install console helper
+  ansible.builtin.include_tasks: tasks_console_helper.yml

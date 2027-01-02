@@ -1,0 +1,115 @@
+---
+# Verifies the Percona Server installation end to end.
+#  - package + version series per host (mysql_expected_series host var)
+#  - service running
+#  - GOLD: real SQL write via a client connection + read-back assert
+#  - harden: no anonymous accounts; app_user can use the app database
+- name: Verify sa-mysql-percona installation
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    # role defaults are NOT loaded in the verify play - mirror them here
+    verify_mysql_service: "{{ 'mysqld' if ansible_os_family == 'RedHat' else 'mysql' }}"
+    verify_root_user: root
+    verify_root_password: "Devroot1!"
+  tasks:
+    - name: Verify | Report host under verification
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} series={{ mysql_expected_series }}
+
+    - name: Verify | Collect installed package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert percona server package present
+      ansible.builtin.assert:
+        that:
+          - "'percona-server-server' in ansible_facts.packages"
+        fail_msg: "percona-server-server is not installed"
+        success_msg: "percona-server-server is installed"
+
+    - name: Verify | Assert installed series matches the expected one
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.packages['percona-server-server'][0].version is match('^' ~ mysql_expected_series)
+        fail_msg: >-
+          installed {{ ansible_facts.packages['percona-server-server'][0].version }}
+          does not match expected series {{ mysql_expected_series }}
+        success_msg: "installed {{ ansible_facts.packages['percona-server-server'][0].version }} matches expected series {{ mysql_expected_series }}"
+
+    - name: Verify | Collect service facts
+      ansible.builtin.service_facts:
+
+    - name: Verify | Assert percona server service running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services[(verify_mysql_service ~ '.service')].state == 'running'
+        fail_msg: "{{ verify_mysql_service }} service is not running"
+        success_msg: "{{ verify_mysql_service }} service is running"
+
+    # --- GOLD: real client-connection write + read-back round-trip ---
+    - name: Verify | GOLD write + read-back a marker via the mysql client
+      ansible.builtin.shell: |
+        mysql -u{{ verify_root_user }} -NBe "
+          CREATE DATABASE IF NOT EXISTS gold;
+          CREATE TABLE IF NOT EXISTS gold.gold_replication
+            (id INT PRIMARY KEY, payload VARCHAR(64));
+          REPLACE INTO gold.gold_replication VALUES (1, 'gold-local-{{ inventory_hostname }}');
+          SELECT payload FROM gold.gold_replication WHERE id = 1;"
+      args:
+        executable: /bin/bash
+      environment:
+        MYSQL_PWD: "{{ verify_root_password }}"
+      register: mysql_gold_local
+      changed_when: true
+
+    - name: Verify | GOLD assert round-trip returned the payload
+      ansible.builtin.assert:
+        that:
+          - mysql_gold_local.stdout | trim == 'gold-local-' ~ inventory_hostname
+        fail_msg: "SQL write/read round-trip failed: {{ mysql_gold_local.stdout }}"
+        success_msg: "SQL write/read round-trip ok"
+
+    - name: Verify | GOLD write + read back the app database as app_user over TCP
+      ansible.builtin.command:
+        cmd: >-
+          mysql -u app_user -p'App1!pass' -h 127.0.0.1 -NBe
+          "CREATE TABLE IF NOT EXISTS app.gold (id INT PRIMARY KEY, payload VARCHAR(64));
+           REPLACE INTO app.gold VALUES (1, 'app-user-marker');
+           SELECT payload FROM app.gold WHERE id = 1;"
+      register: mysql_app_roundtrip
+      changed_when: true
+
+    - name: Verify | GOLD assert app_user round-trip returned the marker
+      ansible.builtin.assert:
+        that:
+          - mysql_app_roundtrip.stdout | trim == 'app-user-marker'
+          - mysql_app_roundtrip.rc == 0
+        fail_msg: "app_user TCP round-trip failed: {{ mysql_app_roundtrip.stdout }}"
+        success_msg: "app_user connects to app database and can read/write it"
+
+    - name: Verify | Assert anonymous accounts are gone
+      ansible.builtin.shell: |
+        mysql -u{{ verify_root_user }} -NBe "SELECT COUNT(*) FROM mysql.user WHERE User = ''"
+      args:
+        executable: /bin/bash
+      environment:
+        MYSQL_PWD: "{{ verify_root_password }}"
+      register: mysql_anonymous_count
+      changed_when: false
+
+    - name: Verify | Assert no anonymous accounts
+      ansible.builtin.assert:
+        that:
+          - mysql_anonymous_count.stdout | int == 0
+        fail_msg: "anonymous MySQL accounts remain"
+        success_msg: "no anonymous accounts"
+
+    - name: Verify | Report installed percona version
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: percona-server
+          {{ ansible_facts.packages['percona-server-server'][0].version }}
+          (expected series {{ mysql_expected_series }})

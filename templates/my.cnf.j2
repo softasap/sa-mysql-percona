@@ -1,3 +1,7 @@
 [mysql]
 pager  = grcat ~/grcat.mysql
 
+[client]
+user = {{ mysql_root_user }}
+password = "{{ mysql_root_password }}"
+socket = {{ mysql_socket }}

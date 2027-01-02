@@ -1,22 +1,34 @@
 ---
-  - include_tasks: sa-python/main.yml
+# Legacy interface preserved: mycnf_base_properties / mycnf_extra_properties
+# are lineinfile item lists ({regexp, line, insertafter}) applied to the
+# server config file. Target follows the percona package layout:
+#   Debian family: /etc/mysql/mysql.conf.d/mysqld.cnf ([mysqld] section,
+#     inserted lines land inside it) - the legacy /etc/mysql/my.cnf stub is
+#     gone from the 8.x debs
+#   EL: /etc/my.cnf ([mysqld] section)
+# The python2 pip stack (tasks/sa-python, MySQL-python) that used to
+# precede this file is gone - the driver ships as python3-pymysql.
 
-  - name: Mysql | Patch basic settings /etc/mysql/my.cnf
-    lineinfile:
-        dest: /etc/mysql/my.cnf
-        regexp: "{{ item.regexp }}"
-        line: "{{ item.line }}"
-        insertafter: "{{ item.insertafter | default('EOF') }}"
-    with_items: "{{ mycnf_base_properties | default([]) }}"
-    notify: restart mysql
-    become: yes
+- name: MYSQL | Patch base settings in {{ mysql_config_file }}
+  ansible.builtin.lineinfile:
+    dest: "{{ mysql_config_file }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    insertafter: "{{ item.insertafter | default('EOF') }}"
+  with_items: "{{ mycnf_base_properties }}"
+  notify: Restart mysql
+  become: true
+  tags:
+    - mysql
 
-  - name: Mysql | Patch optional settings /etc/my.cnf
-    lineinfile:
-        dest: /etc/mysql/my.cnf
-        regexp: "{{ item.regexp }}"
-        line: "{{ item.line }}"
-        insertafter: "{{ item.insertafter | default('EOF') }}"
-    with_items: "{{ mycnf_extra_properties | default([]) }}"
-    notify: restart mysql
-    become: yes
+- name: MYSQL | Patch optional settings in {{ mysql_config_file }}
+  ansible.builtin.lineinfile:
+    dest: "{{ mysql_config_file }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    insertafter: "{{ item.insertafter | default('EOF') }}"
+  with_items: "{{ mycnf_extra_properties }}"
+  notify: Restart mysql
+  become: true
+  tags:
+    - mysql
